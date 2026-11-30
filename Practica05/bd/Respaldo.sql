@@ -1,59 +1,79 @@
-CREATE DATABASE  IF NOT EXISTS `db_mecagest` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
-USE `db_mecagest`;
--- MySQL dump 10.13  Distrib 8.0.36, for Win64 (x86_64)
---
--- Host: localhost    Database: db_mecagest
--- ------------------------------------------------------
--- Server version	8.0.36
+-- Practica05 - Base de datos compatible con login.php
+-- Ejecuta este archivo desde phpMyAdmin o MySQL Workbench.
 
-/*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
-/*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;
-/*!40101 SET @OLD_COLLATION_CONNECTION=@@COLLATION_CONNECTION */;
-/*!50503 SET NAMES utf8 */;
-/*!40103 SET @OLD_TIME_ZONE=@@TIME_ZONE */;
-/*!40103 SET TIME_ZONE='+00:00' */;
-/*!40014 SET @OLD_UNIQUE_CHECKS=@@UNIQUE_CHECKS, UNIQUE_CHECKS=0 */;
-/*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;
-/*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
-/*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
+CREATE DATABASE IF NOT EXISTS db_mecagest
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_unicode_ci;
 
---
--- Table structure for table `usuario`
---
+USE db_mecagest;
 
-DROP TABLE IF EXISTS `usuario`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `usuario` (
-  `id` int NOT NULL AUTO_INCREMENT,
-  `nombre` varchar(100) NOT NULL,
-  `email` varchar(100) NOT NULL,
-  `password` varchar(255) NOT NULL,
-  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  `status` tinyint DEFAULT '1',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `email` (`email`)
-) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
+CREATE TABLE IF NOT EXISTS usuario (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    nombre VARCHAR(100) NOT NULL,
+    usuario VARCHAR(50) NOT NULL,
+    email VARCHAR(150) NOT NULL,
+    password VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    status TINYINT(1) NOT NULL DEFAULT 1,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_usuario_usuario (usuario),
+    UNIQUE KEY uq_usuario_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
---
--- Dumping data for table `usuario`
---
+-- Migración segura para instalaciones anteriores de la práctica: agrega la
+-- columna usuario si la tabla ya existía con el esquema antiguo.
+DELIMITER $$
+CREATE PROCEDURE agregar_columna_usuario_si_falta()
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'usuario'
+          AND COLUMN_NAME = 'usuario'
+    ) THEN
+        ALTER TABLE usuario ADD COLUMN usuario VARCHAR(50) NULL AFTER nombre;
+    END IF;
+END$$
+DELIMITER ;
+CALL agregar_columna_usuario_si_falta();
+DROP PROCEDURE agregar_columna_usuario_si_falta;
 
-LOCK TABLES `usuario` WRITE;
-/*!40000 ALTER TABLE `usuario` DISABLE KEYS */;
-INSERT INTO `usuario` VALUES (1,'Brian Ramirez','brianisael@gmail.com','e137cf5315fe6bfc45f16ca11899a16a','2026-11-19 14:29:39',NULL,1),(2,'Juan Pérez','j.perez@gmail.com','827ccb0eea8a706c4c34a16891f84e7b','2026-11-19 14:34:38','2026-11-19 14:34:38',1),(3,'Patricia Reyes','patty.reyes48@outlook.com','1e01ba3e07ac48cbdab2d3284d1dd0fa','2026-11-19 14:34:38','2026-11-19 14:34:38',1);
-/*!40000 ALTER TABLE `usuario` ENABLE KEYS */;
-UNLOCK TABLES;
-/*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
+-- Para las cuentas antiguas, se propone como usuario la parte anterior al @.
+UPDATE usuario
+SET usuario = SUBSTRING_INDEX(email, '@', 1)
+WHERE usuario IS NULL OR usuario = '';
 
-/*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
-/*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;
-/*!40014 SET UNIQUE_CHECKS=@OLD_UNIQUE_CHECKS */;
-/*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
-/*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
-/*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
-/*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
+ALTER TABLE usuario MODIFY usuario VARCHAR(50) NOT NULL;
 
--- Dump completed on 2026-11-19  8:45:38
+-- Crea el índice único solo si todavía no existe.
+DELIMITER $$
+CREATE PROCEDURE agregar_indice_usuario_si_falta()
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'usuario'
+          AND INDEX_NAME = 'uq_usuario_usuario'
+    ) THEN
+        ALTER TABLE usuario ADD UNIQUE KEY uq_usuario_usuario (usuario);
+    END IF;
+END$$
+DELIMITER ;
+CALL agregar_indice_usuario_si_falta();
+DROP PROCEDURE agregar_indice_usuario_si_falta;
+
+-- Cuentas de demostración. Las contraseñas se almacenan con password_hash (bcrypt).
+-- Brian: birc070907 | Juan: 12345 | Patricia: 67890
+INSERT INTO usuario (nombre, usuario, email, password, status) VALUES
+('Brian Ramirez', 'brian', 'brianisael@gmail.com', '$2y$12$IDuFrQ2a2XeXQDK/Dm5hZe1xbTMmkkdHetxmmtGO1lSYV2n98Oc4G', 1),
+('Juan Pérez', 'juan.perez', 'j.perez@gmail.com', '$2y$12$9KFVDXUPbO8Oi.OcXiKIs.DqWbAhTsDKqmdq9BghwN6kLLlReuQ3K', 1),
+('Patricia Reyes', 'patricia.reyes', 'patty.reyes48@outlook.com', '$2y$12$U4um3g1jRhCTqdt0nxuJ8.TURxFD3P76GPwDgubP9kLzKaA4YtqOO', 1)
+ON DUPLICATE KEY UPDATE
+    nombre = VALUES(nombre),
+    usuario = VALUES(usuario),
+    password = VALUES(password),
+    status = VALUES(status);
+
+-- Consultar las cuentas creadas.
+SELECT id, nombre, usuario, email, status, created_at FROM usuario;
