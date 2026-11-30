@@ -20,47 +20,76 @@ require_once __DIR__ . '/config.php';
 $error = '';
 $usuario_ingresado = $_COOKIE['sgtm_user'] ?? '';
 
+// Control básico de intentos fallidos (Máximo 5 intentos, bloqueo de 2 minutos)
+$maxIntentos = 5;
+$tiempoBloqueo = 120; // segundos
+$_SESSION['login_intentos'] = $_SESSION['login_intentos'] ?? 0;
+$_SESSION['login_bloqueado_hasta'] = $_SESSION['login_bloqueado_hasta'] ?? 0;
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $usuario_ingresado = trim($_POST['username'] ?? '');
-    $passwordIngresada = $_POST['password'] ?? '';
-    $recordarme = isset($_POST['remember']);
+    $ahora = time();
 
-    if ($usuario_ingresado === '' || $passwordIngresada === '') {
-        $error = 'Por favor, completa todos los campos.';
+    if ($_SESSION['login_bloqueado_hasta'] > $ahora) {
+        $restante = $_SESSION['login_bloqueado_hasta'] - $ahora;
+        $error = "Demasiados intentos fallidos. Intenta de nuevo en {$restante} segundos.";
     } else {
-        // Se acepta el nombre de usuario o el correo electrónico.
-        $stmt = $pdo->prepare(
-            'SELECT id, usuario, password, nombre, status
-             FROM usuario
-             WHERE usuario = :usuario OR email = :email
-             LIMIT 1'
-        );
-        $stmt->execute([
-            'usuario' => $usuario_ingresado,
-            'email' => $usuario_ingresado,
-        ]);
-        $user = $stmt->fetch();
-
-        if ($user && (int) $user['status'] === 1 && password_verify($passwordIngresada, $user['password'])) {
-            session_regenerate_id(true);
-            $_SESSION['usuario_id'] = (int) $user['id'];
-            $_SESSION['usuario_nombre'] = $user['nombre'];
-            $_SESSION['usuario_usuario'] = $user['usuario'];
-
-            // La cookie solo recuerda el identificador; nunca almacena la contraseña.
-            setcookie('sgtm_user', $recordarme ? $user['usuario'] : '', [
-                'expires' => $recordarme ? time() + (86400 * 30) : time() - 3600,
-                'path' => '/',
-                'secure' => $isHttps,
-                'httponly' => true,
-                'samesite' => 'Lax',
-            ]);
-
-            header('Location: dashboard.php');
-            exit;
+        // Si ya pasó el tiempo de bloqueo, reiniciar contador
+        if ($_SESSION['login_bloqueado_hasta'] !== 0 && $_SESSION['login_bloqueado_hasta'] <= $ahora) {
+            $_SESSION['login_intentos'] = 0;
+            $_SESSION['login_bloqueado_hasta'] = 0;
         }
 
-        $error = 'Usuario o contraseña incorrectos, o cuenta inactiva.';
+        $usuario_ingresado = trim($_POST['username'] ?? '');
+        $passwordIngresada = $_POST['password'] ?? '';
+        $recordarme = isset($_POST['remember']);
+
+        if ($usuario_ingresado === '' || $passwordIngresada === '') {
+            $error = 'Por favor, completa todos los campos.';
+        } else {
+            $stmt = $pdo->prepare(
+                'SELECT id, usuario, password, nombre, status
+                 FROM usuario
+                 WHERE usuario = :usuario OR email = :email
+                 LIMIT 1'
+            );
+            $stmt->execute([
+                'usuario' => $usuario_ingresado,
+                'email' => $usuario_ingresado,
+            ]);
+            $user = $stmt->fetch();
+
+            if ($user && (int) $user['status'] === 1 && password_verify($passwordIngresada, $user['password'])) {
+                // Login exitoso: limpiar bloqueos y regenerar ID de sesión
+                $_SESSION['login_intentos'] = 0;
+                $_SESSION['login_bloqueado_hasta'] = 0;
+
+                session_regenerate_id(true);
+                $_SESSION['usuario_id'] = (int) $user['id'];
+                $_SESSION['usuario_nombre'] = $user['nombre'];
+                $_SESSION['usuario_usuario'] = $user['usuario'];
+
+                setcookie('sgtm_user', $recordarme ? $user['usuario'] : '', [
+                    'expires' => $recordarme ? time() + (86400 * 30) : time() - 3600,
+                    'path' => '/',
+                    'secure' => $isHttps,
+                    'httponly' => true,
+                    'samesite' => 'Lax',
+                ]);
+
+                header('Location: dashboard.php');
+                exit;
+            }
+
+            // Registrar intento fallido
+            $_SESSION['login_intentos']++;
+            if ($_SESSION['login_intentos'] >= $maxIntentos) {
+                $_SESSION['login_bloqueado_hasta'] = $ahora + $tiempoBloqueo;
+                $error = "Has superado el límite de intentos. Acceso bloqueado por 2 minutos.";
+            } else {
+                $intentosRestantes = $maxIntentos - $_SESSION['login_intentos'];
+                $error = "Usuario o contraseña incorrectos (te quedan {$intentosRestantes} intentos).";
+            }
+        }
     }
 }
 ?>
@@ -70,25 +99,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SGTM - Iniciar Sesión</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://googleapis.com">
+    <link rel="preconnect" href="https://gstatic.com" crossorigin>
+    <link href="https://googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/styles.css">
-       <style>
+    <style>
         .alert-error {
             background: rgba(220, 38, 38, 0.14);
             border: 1px solid rgba(248, 113, 113, 0.35);
             color: #fca5a5;
-            padding: 0.85rem 1rem;
+            padding: 0.8rem 1rem;
             border-radius: 10px;
-            font-size: 0.86rem;
+            font-size: 0.85rem;
             font-weight: 500;
-            margin-bottom: 1.25rem;
+            margin-bottom: 1.2rem;
             text-align: center;
             box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
         }
     </style>
-
 </head>
 <body>
     <div class="bg-decoration" aria-hidden="true">
@@ -96,7 +124,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <div class="dots-bottom-left"></div>
         <svg class="bg-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
             <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/>
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a2 2 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
         </svg>
     </div>
 
@@ -127,7 +155,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </div>
             <?php endif; ?>
 
-            <form action="login.php" method="POST" class="login-form">
+            <form action="login.php" method="POST" class="login-form" id="loginForm">
                 <div class="form-group">
                     <label for="username">Usuario o correo electrónico</label>
                     <div class="input-wrapper">
@@ -146,7 +174,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         </svg>
                         <input type="password" id="password" name="password" placeholder="Ingresa tu contraseña" autocomplete="current-password" required>
                         <button type="button" class="toggle-password" id="togglePassword" aria-label="Mostrar contraseña" aria-pressed="false">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="18" height="18" aria-hidden="true">
+                            <svg id="eyeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="18" height="18" aria-hidden="true">
                                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
                             </svg>
                         </button>
@@ -159,33 +187,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <span class="checkmark"></span>
                         Recordarme
                     </label>
+                    <a href="recuperar.php" class="forgot-link">¿Olvidaste tu contraseña?</a>
                 </div>
 
-                <button type="submit" class="btn-submit">
+                <button type="submit" class="btn-submit" id="submitBtn">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18" aria-hidden="true">
                         <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/>
                     </svg>
-                    INGRESAR
+                    <span id="btnText">INGRESAR</span>
                 </button>
             </form>
         </section>
 
         <footer class="security-footer">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="16" height="16" aria-hidden="true">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/>
-            </svg>
-            <span>Acceso seguro y protegido</span>
-        </footer>
+
     </main>
 
     <script>
         const togglePassword = document.querySelector('#togglePassword');
         const passwordField = document.querySelector('#password');
+        const eyeIcon = document.querySelector('#eyeIcon');
+        const eyeOpenSVG = '';
+        const eyeOffSVG = '';
         togglePassword.addEventListener('click', () => {
-            const showing = passwordField.type === 'password';
-            passwordField.type = showing ? 'text' : 'password';
-            togglePassword.setAttribute('aria-pressed', String(showing));
-            togglePassword.setAttribute('aria-label', showing ? 'Ocultar contraseña' : 'Mostrar contraseña');
+        const showing = passwordField.type === 'password';
+        passwordField.type = showing ? 'text' : 'password';
+        eyeIcon.innerHTML = showing ? eyeOffSVG : eyeOpenSVG;
+        togglePassword.setAttribute('aria-pressed', String(showing));
+        togglePassword.setAttribute('aria-label', showing ? 'Ocultar contraseña' : 'Mostrar contraseña');
+        });
+        const loginForm = document.querySelector('#loginForm');
+        const submitBtn = document.querySelector('#submitBtn');
+        const btnText = document.querySelector('#btnText');
+        loginForm.addEventListener('submit', () => {
+        submitBtn.disabled = true;
+        btnText.textContent = 'VERIFICANDO...';
         });
     </script>
 </body>
