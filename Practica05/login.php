@@ -74,18 +74,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/styles.css">
-    <style>
+       <style>
         .alert-error {
-            background: rgba(239, 68, 68, .15);
-            border: 1px solid rgba(239, 68, 68, .5);
-            color: #fecaca;
-            padding: .75rem 1rem;
-            border-radius: 8px;
-            font-size: .85rem;
+            background: rgba(220, 38, 38, 0.14);
+            border: 1px solid rgba(248, 113, 113, 0.35);
+            color: #fca5a5;
+            padding: 0.85rem 1rem;
+            border-radius: 10px;
+            font-size: 0.86rem;
+            font-weight: 500;
             margin-bottom: 1.25rem;
             text-align: center;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
         }
     </style>
+
 </head>
 <body>
     <div class="bg-decoration" aria-hidden="true">
