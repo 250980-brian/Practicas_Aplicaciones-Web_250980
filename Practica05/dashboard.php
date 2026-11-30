@@ -25,14 +25,55 @@ $usuario = htmlspecialchars($_SESSION['usuario_usuario'] ?? '', ENT_QUOTES, 'UTF
     <title>Panel SGTM</title>
     <link rel="stylesheet" href="css/styles.css">
     <style>
-        .dashboard-card { width: min(100%, 680px); padding: clamp(28px, 5vw, 48px); border: 1px solid rgba(120,165,220,.22); border-radius: 20px; background: rgba(12,31,65,.92); box-shadow: 0 24px 70px rgba(0,0,0,.38); text-align: center; }
-        .dashboard-logo { width: 100px; height: 100px; object-fit: contain; }
-        .dashboard-card h1 { margin: 18px 0 8px; }
-        .dashboard-card p { color: #9aabc6; line-height: 1.6; }
-        .dashboard-user { color: #67e8f9 !important; }
-        .dashboard-actions { margin-top: 28px; }
-        .dashboard-actions a { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 24px; border-radius: 9px; background: #00c4d6; color: #03152c; font-weight: 700; text-decoration: none; }
-        .dashboard-actions a:hover { filter: brightness(1.08); }
+        .dashboard-card {
+            width: min(100%, 680px);
+            padding: clamp(28px, 5vw, 48px);
+            border: 1px solid rgba(255, 255, 255, .1);
+            border-radius: 20px;
+            background: rgba(24, 28, 35, .92);
+            box-shadow: 0 24px 70px rgba(0, 0, 0, .45), inset 0 1px rgba(255, 255, 255, .05);
+            backdrop-filter: blur(14px);
+            text-align: center;
+        }
+        .dashboard-logo {
+            width: 100px;
+            height: 100px;
+            object-fit: contain;
+            filter: drop-shadow(0 8px 22px rgba(249, 115, 22, .18));
+        }
+        .dashboard-card h1 {
+            margin: 18px 0 8px;
+            color: #f3f4f6;
+        }
+        .dashboard-card p {
+            color: #9ca3af;
+            line-height: 1.6;
+        }
+        .dashboard-user {
+            color: #fdba74 !important;
+            font-weight: 600;
+        }
+        .dashboard-actions {
+            margin-top: 28px;
+        }
+        .dashboard-actions a {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 46px;
+            padding: 0 24px;
+            border-radius: 10px;
+            background: linear-gradient(110deg, #ea580c, #f97316);
+            color: #ffffff;
+            font-weight: 700;
+            text-decoration: none;
+            box-shadow: 0 9px 24px rgba(249, 115, 22, .22);
+            transition: transform .2s, filter .2s;
+        }
+        .dashboard-actions a:hover {
+            transform: translateY(-1px);
+            filter: brightness(1.08);
+        }
     </style>
 </head>
 <body>
