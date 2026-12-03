@@ -200,29 +200,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </section>
 
         <footer class="security-footer">
-
+            <p>© <?= date('Y') ?> SGTM · Acceso restringido a personal autorizado</p>
+        </footer>
     </main>
 
     <script>
-        const togglePassword = document.querySelector('#togglePassword');
-        const passwordField = document.querySelector('#password');
-        const eyeIcon = document.querySelector('#eyeIcon');
-        const eyeOpenSVG = '';
-        const eyeOffSVG = '';
-        togglePassword.addEventListener('click', () => {
-        const showing = passwordField.type === 'password';
-        passwordField.type = showing ? 'text' : 'password';
-        eyeIcon.innerHTML = showing ? eyeOffSVG : eyeOpenSVG;
-        togglePassword.setAttribute('aria-pressed', String(showing));
-        togglePassword.setAttribute('aria-label', showing ? 'Ocultar contraseña' : 'Mostrar contraseña');
-        });
-        const loginForm = document.querySelector('#loginForm');
-        const submitBtn = document.querySelector('#submitBtn');
-        const btnText = document.querySelector('#btnText');
-        loginForm.addEventListener('submit', () => {
-        submitBtn.disabled = true;
-        btnText.textContent = 'VERIFICANDO...';
-        });
+     const togglePassword = document.querySelector('#togglePassword');
+     const passwordField = document.querySelector('#password');
+     const eyeIcon = document.querySelector('#eyeIcon');
+     const eyeOpenSVG = '';
+     const eyeOffSVG = '';
+     togglePassword.addEventListener('click', () => {
+     const showing = passwordField.type === 'password';
+     passwordField.type = showing ? 'text' : 'password';
+     eyeIcon.innerHTML = showing ? eyeOffSVG : eyeOpenSVG;
+     togglePassword.setAttribute('aria-pressed', String(showing));
+     togglePassword.setAttribute('aria-label', showing ? 'Ocultar contraseña' : 'Mostrar contraseña');
+     });
+     const loginForm = document.querySelector('#loginForm');
+     const submitBtn = document.querySelector('#submitBtn');
+     const btnText = document.querySelector('#btnText');
+     loginForm.addEventListener('submit', () => {
+     submitBtn.disabled = true;
+     btnText.textContent = 'VERIFICANDO...';
+     });
     </script>
 </body>
 </html>
