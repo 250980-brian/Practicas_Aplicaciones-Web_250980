@@ -25,55 +25,64 @@ $usuario = htmlspecialchars($_SESSION['usuario_usuario'] ?? '', ENT_QUOTES, 'UTF
     <title>Panel SGTM</title>
     <link rel="stylesheet" href="css/styles.css">
     <style>
-        .dashboard-card {
-            width: min(100%, 680px);
-            padding: clamp(28px, 5vw, 48px);
-            border: 1px solid rgba(255, 255, 255, .1);
-            border-radius: 20px;
-            background: rgba(24, 28, 35, .92);
-            box-shadow: 0 24px 70px rgba(0, 0, 0, .45), inset 0 1px rgba(255, 255, 255, .05);
-            backdrop-filter: blur(14px);
-            text-align: center;
-        }
-        .dashboard-logo {
-            width: 100px;
-            height: 100px;
-            object-fit: contain;
-            filter: drop-shadow(0 8px 22px rgba(249, 115, 22, .18));
-        }
-        .dashboard-card h1 {
-            margin: 18px 0 8px;
-            color: #f3f4f6;
-        }
-        .dashboard-card p {
-            color: #9ca3af;
-            line-height: 1.6;
-        }
-        .dashboard-user {
-            color: #fdba74 !important;
-            font-weight: 600;
-        }
-        .dashboard-actions {
-            margin-top: 28px;
-        }
-        .dashboard-actions a {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            min-height: 46px;
-            padding: 0 24px;
-            border-radius: 10px;
-            background: linear-gradient(110deg, #ea580c, #f97316);
-            color: #ffffff;
-            font-weight: 700;
-            text-decoration: none;
-            box-shadow: 0 9px 24px rgba(249, 115, 22, .22);
-            transition: transform .2s, filter .2s;
-        }
-        .dashboard-actions a:hover {
-            transform: translateY(-1px);
-            filter: brightness(1.08);
-        }
+    .dashboard-card {
+     position: relative;
+     overflow: hidden;
+     width: min(100%, 680px);
+     padding: clamp(28px, 5vw, 48px);
+     border: 1px solid #e2e8f0;
+     border-radius: 16px;
+     background: #ffffff;
+     box-shadow: 0 10px 25px -5px rgba(0, 0, 0, .08);
+     text-align: center;
+    }
+    .dashboard-card::before {
+     content: "";
+     position: absolute;
+     top: 0; left: 0; right: 0;
+     height: 4px;
+     background: linear-gradient(90deg, #0284c7, #06b6d4);
+    }
+    .dashboard-logo {
+     width: 100px;
+     height: 100px;
+     object-fit: contain;
+     filter: drop-shadow(0 8px 20px rgba(2, 132, 199, .15));
+    }
+    .dashboard-card h1 {
+     margin: 18px 0 8px;
+     color: #0f172a;
+    }
+    .dashboard-card p {
+     color: #64748b;
+     line-height: 1.6;
+    }
+    .dashboard-user {
+        color: #0284c7 !important;
+        font-weight: 700;
+    }
+    .dashboard-actions {
+        margin-top: 28px;
+    }
+    .dashboard-actions a {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 46px;
+        padding: 0 24px;
+        border-radius: 8px;
+        background: linear-gradient(110deg, #0284c7, #06b6d4);
+        color: #ffffff;
+        font-weight: 700;
+        text-decoration: none;
+        box-shadow: 0 4px 12px rgba(2, 132, 199, .28);
+        transition: transform .2s, background .2s;
+    }
+    .dashboard-actions a:hover {
+        transform: translateY(-1px);
+        background: #0369a1;
+    }
+
     </style>
 </head>
 <body>
