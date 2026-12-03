@@ -104,18 +104,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link href="https://googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/styles.css">
     <style>
-        .alert-error {
-            background: rgba(220, 38, 38, 0.14);
-            border: 1px solid rgba(248, 113, 113, 0.35);
-            color: #fca5a5;
-            padding: 0.8rem 1rem;
-            border-radius: 10px;
-            font-size: 0.85rem;
-            font-weight: 500;
-            margin-bottom: 1.2rem;
-            text-align: center;
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-        }
+    .alert-error {
+      background-color: #fef2f2;
+     border: 1px solid #f87171;
+     color: #b91c1c;
+     padding: 0.8rem 1rem;
+     border-radius: 8px;
+     font-size: 0.85rem;
+     font-weight: 600;
+     margin-bottom: 1.2rem;
+     text-align: center;
+    }
+
     </style>
 </head>
 <body>
