@@ -61,3 +61,5 @@ Gracias a este reto autónomo, se logró alojar un sitio web estático accesible
 |1. |Metodologia de Evaluacion de la Materia| Transcribir en libreta y comprender la metodologia y fechas de evaluacion de asignatura| 5| 🟢 Concluida |
 |2. |Mi primer Página Web | Codificar la primer página web con HTML puro, sin estilos ni funcionalidades| 10| 🟢 Concluida|
 | 3| Pagina 3 | codificar la pagina de mi perfil | | 🟢 Concluida | 
+|4.  |Mi Primer Página Web en GitHub Pages.| Hospedaje de la página web| 10 | 🟢 Concluida |
+|5.  |Registros de Usuario en el Sistema de MecaGest | Crecacion del Formulario de Registro de Usuarios |00 | 🟢 Concluida |
