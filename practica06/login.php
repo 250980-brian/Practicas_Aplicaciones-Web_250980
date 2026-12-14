@@ -1,20 +1,11 @@
 <?php
+require_once __DIR__ . '/auth.php';
 $isHttps = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
-session_set_cookie_params([
-    'lifetime' => 0,
-    'path' => '/',
-    'secure' => $isHttps,
-    'httponly' => true,
-    'samesite' => 'Lax',
-]);
-session_start();
 
 if (isset($_SESSION['usuario_id'])) {
     header('Location: dashboard.php');
     exit;
 }
-
-require_once __DIR__ . '/config.php';
 
 $error = '';
 $usuario_ingresado = $_COOKIE['sgtm_user'] ?? '';
@@ -27,7 +18,9 @@ $_SESSION['login_bloqueado_hasta'] = $_SESSION['login_bloqueado_hasta'] ?? 0;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $ahora = time();
 
-    if ($_SESSION['login_bloqueado_hasta'] > $ahora) {
+    if (!csrf_valido()) {
+        $error = 'La sesión del formulario expiró. Recarga la página e inténtalo de nuevo.';
+    } elseif ($_SESSION['login_bloqueado_hasta'] > $ahora) {
         $restante = $_SESSION['login_bloqueado_hasta'] - $ahora;
         $error = "Demasiados intentos fallidos. Intenta de nuevo en {$restante} segundos.";
     } else {
@@ -135,7 +128,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="logo-container">
                 <img src="assets/logotipo.png" alt="Logotipo SGTM" class="brand-logo">
             </div>
-            <h1 class="system-title"><span class="highlight">SGTM</span> - Sistema Gestor de<br>Talleres Mecánicos</h1>
+            <h1 class="system-title"><span class="highlight">MecaGest</span> - Sistema Gestor de<br>Talleres Mecánicos</h1>
         </header>
 
         <section class="login-card" aria-labelledby="login-title">
@@ -158,6 +151,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <?php endif; ?>
 
             <form action="login.php" method="POST" class="login-form" id="loginForm">
+                <?= csrf_campo() ?>
                 <div class="form-group">
                     <label for="username">Usuario o correo electrónico</label>
                     <div class="input-wrapper">
@@ -178,7 +172,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <input type="checkbox" name="remember" value="1" <?= $usuario_ingresado !== '' ? 'checked' : '' ?>>
                         <span>Recordarme</span>
                     </label>
-                    <a href="registro.php" class="forgot-link">Crear cuenta de Cliente</a>
                 </div>
 
                 <button type="submit" class="btn-submit" id="submitBtn">
