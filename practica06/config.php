@@ -1,13 +1,14 @@
 <?php
 /** Configuración de conexión a MySQL para Practica06. */
-$host = getenv('DB_HOST') ?: 'localhost';
+$host = getenv('DB_HOST') ?: '127.0.0.1';
+$port = getenv('DB_PORT') ?: '3307';
 $dbname = getenv('DB_NAME') ?: 'db_mecagest';
 $username = getenv('DB_USER') ?: 'root';
 $password = getenv('DB_PASS') ?: '';
 
 try {
     $pdo = new PDO(
-        "mysql:host={$host};dbname={$dbname};charset=utf8mb4",
+        "mysql:host={$host};port={$port};dbname={$dbname};charset=utf8mb4",
         $username,
         $password,
         [
@@ -21,3 +22,4 @@ try {
     http_response_code(500);
     exit('No fue posible conectar con la base de datos. Verifica la configuración en config.php.');
 }
+

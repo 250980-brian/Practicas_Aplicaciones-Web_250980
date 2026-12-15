@@ -20,6 +20,40 @@ function cantidad_valida($v, int $max = 10000): int
     return $n;
 }
 
+/** Valida la fecha prevista de devolución (AAAA-MM-DD, no anterior a $minima, máx. 1 año). */
+function fecha_prevista_valida(string $f, string $minima): string
+{
+    if ($f === '') {
+        falla('Indica la fecha prevista de devolución.');
+    }
+    $d = DateTime::createFromFormat('!Y-m-d', $f);
+    if (!$d || $d->format('Y-m-d') !== $f) {
+        falla('La fecha prevista de devolución no es válida.');
+    }
+    if ($f < $minima) {
+        falla("La fecha prevista de devolución no puede ser anterior al préstamo ({$minima}).");
+    }
+    if ($f > date('Y-m-d', strtotime('+1 year'))) {
+        falla('La fecha prevista de devolución no puede ser mayor a un año.');
+    }
+    return $f;
+}
+
+/** Bloquea un préstamo o entrega (FOR UPDATE) y exige que siga activo. */
+function movimiento_activo_bloqueado(PDO $pdo, int $id): array
+{
+    $s = $pdo->prepare('SELECT * FROM movimientos_almacen WHERE id = :id AND tipo_movimiento IN (\'Prestamo\', \'Entrega\') FOR UPDATE');
+    $s->execute(['id' => $id]);
+    $m = $s->fetch();
+    if (!$m) {
+        falla('El movimiento no existe.');
+    }
+    if ($m['estado'] !== 'Activo') {
+        falla('Ese movimiento ya fue cancelado; no se puede modificar.');
+    }
+    return $m;
+}
+
 /** Busca un usuario activo con el rol indicado (para préstamo/entrega). */
 function usuario_activo(PDO $pdo, int $id, string $rol): array
 {
@@ -68,16 +102,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($accion === 'prestamo_herramienta') {
             $cant = cantidad_valida($_POST['cantidad'] ?? 0);
             $trab = usuario_activo($pdo, (int) ($_POST['beneficiario_id'] ?? 0), 'Trabajador');
+            $prevista = fecha_prevista_valida(trim($_POST['fecha_prevista'] ?? ''), date('Y-m-d'));
             $it = articulo_bloqueado($pdo, (int) ($_POST['item_id'] ?? 0), 'Herramienta');
             if ((int) $it['stock_disponible'] < $cant) {
                 falla("Stock insuficiente: solo hay {$it['stock_disponible']} disponibles de {$it['nombre']}.");
             }
             $pdo->prepare('UPDATE inventario SET stock_disponible = stock_disponible - :c1, total_prestado = total_prestado + :c2 WHERE id = :id')
                 ->execute(['c1' => $cant, 'c2' => $cant, 'id' => $it['id']]);
-            $pdo->prepare('INSERT INTO movimientos_almacen (inventario_id, tipo_movimiento, cantidad, usuario_registra_id, beneficiario_id, beneficiario_nombre, rol_beneficiario)
-                           VALUES (:i, "Prestamo", :c, :r, :b, :bn, "Trabajador")')
-                ->execute(['i' => $it['id'], 'c' => $cant, 'r' => $yoId, 'b' => $trab['id'], 'bn' => $trab['nombre']]);
-            $msg = "Préstamo registrado: {$cant} × {$it['nombre']} para el trabajador {$trab['nombre']}.";
+            $pdo->prepare('INSERT INTO movimientos_almacen (inventario_id, tipo_movimiento, cantidad, usuario_registra_id, beneficiario_id, beneficiario_nombre, rol_beneficiario, fecha_prevista_devolucion)
+                           VALUES (:i, "Prestamo", :c, :r, :b, :bn, "Trabajador", :f)')
+                ->execute(['i' => $it['id'], 'c' => $cant, 'r' => $yoId, 'b' => $trab['id'], 'bn' => $trab['nombre'], 'f' => $prevista]);
+            $msg = "Préstamo registrado: {$cant} × {$it['nombre']} para el trabajador {$trab['nombre']} (devolución prevista: {$prevista}).";
 
         } elseif ($accion === 'entrega_refaccion') {
             $cant = cantidad_valida($_POST['cantidad'] ?? 0);
@@ -94,13 +129,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msg = "Entrega registrada: {$cant} × {$it['nombre']} para el cliente {$cli['nombre']}.";
 
         } elseif ($accion === 'devolver_herramienta') {
-            $s = $pdo->prepare('SELECT * FROM movimientos_almacen WHERE id = :id AND tipo_movimiento = "Prestamo" FOR UPDATE');
-            $s->execute(['id' => (int) ($_POST['mov_id'] ?? 0)]);
-            $mov = $s->fetch();
-            if (!$mov) {
-                falla('El préstamo no existe.');
+            $mov = movimiento_activo_bloqueado($pdo, (int) ($_POST['mov_id'] ?? 0));
+            if ($mov['tipo_movimiento'] !== 'Prestamo') {
+                falla('Solo los préstamos de herramientas admiten devolución.');
             }
-            $pendiente = (int) $mov['cantidad'] - (int) $mov['cantidad_devuelta'];
+            $pendiente = (int) $mov['cantidad'] - (int) $mov['cantidad_devuelta'] - (int) $mov['cantidad_cancelada'];
             if ($pendiente <= 0) {
                 falla('Ese préstamo ya fue devuelto por completo.');
             }
@@ -109,7 +142,66 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ->execute(['c' => $cant, 'id' => $mov['id']]);
             $pdo->prepare('UPDATE inventario SET stock_disponible = stock_disponible + :c1, total_prestado = total_prestado - :c2 WHERE id = :id')
                 ->execute(['c1' => $cant, 'c2' => $cant, 'id' => $mov['inventario_id']]);
-            $msg = "Devolución registrada: {$cant} pieza(s) regresaron al almacén.";
+            $pdo->prepare('INSERT INTO devoluciones_herramienta (movimiento_id, cantidad, usuario_registra_id) VALUES (:m, :c, :u)')
+                ->execute(['m' => $mov['id'], 'c' => $cant, 'u' => $yoId]);
+            $msg = "Devolución registrada del préstamo #{$mov['id']}: {$cant} pieza(s) regresaron al almacén.";
+
+        } elseif ($accion === 'actualizar_movimiento') {
+            // UPDATE: cambia la cantidad (se aplica solo la DIFERENCIA al stock) y, en préstamos, la fecha prevista.
+            $mov = movimiento_activo_bloqueado($pdo, (int) ($_POST['mov_id'] ?? 0));
+            $esPrestamo = $mov['tipo_movimiento'] === 'Prestamo';
+            $nueva = cantidad_valida($_POST['cantidad'] ?? 0);
+            $devuelta = (int) $mov['cantidad_devuelta'];
+            if ($esPrestamo && $nueva < $devuelta) {
+                falla("La cantidad no puede ser menor a lo ya devuelto ({$devuelta}).");
+            }
+            $fecha = $mov['fecha_prevista_devolucion'];
+            if ($esPrestamo) {
+                $fecha = fecha_prevista_valida(trim($_POST['fecha_prevista'] ?? ''), substr($mov['creado_en'], 0, 10));
+            }
+            $dif = $nueva - (int) $mov['cantidad'];
+            if ($dif === 0 && (!$esPrestamo || $fecha === $mov['fecha_prevista_devolucion'])) {
+                falla('No hay cambios que guardar.');
+            }
+            $s = $pdo->prepare('SELECT * FROM inventario WHERE id = :id FOR UPDATE');
+            $s->execute(['id' => $mov['inventario_id']]);
+            $it = $s->fetch();
+            if ($dif > 0 && (int) $it['stock_disponible'] < $dif) {
+                falla("Stock insuficiente: para aumentar {$dif} pieza(s) solo hay {$it['stock_disponible']} disponibles de {$it['nombre']}.");
+            }
+            if ($dif !== 0) {
+                $campo = $esPrestamo ? 'total_prestado' : 'total_vendido';
+                $pdo->prepare("UPDATE inventario SET stock_disponible = stock_disponible - :d1, {$campo} = {$campo} + :d2 WHERE id = :id")
+                    ->execute(['d1' => $dif, 'd2' => $dif, 'id' => $it['id']]);
+            }
+            $pdo->prepare('UPDATE movimientos_almacen SET cantidad = :c, fecha_prevista_devolucion = :f, actualizado_en = NOW() WHERE id = :id')
+                ->execute(['c' => $nueva, 'f' => $esPrestamo ? $fecha : null, 'id' => $mov['id']]);
+            $msg = "Movimiento #{$mov['id']} actualizado: {$mov['cantidad']} → {$nueva} de {$it['nombre']}" . ($dif !== 0 ? ' (ajuste de stock: ' . (-$dif > 0 ? '+' : '') . (-$dif) . ').' : '.');
+
+        } elseif ($accion === 'cancelar_movimiento') {
+            // DELETE lógico: se conserva el registro y el historial; el stock se restituye.
+            $mov = movimiento_activo_bloqueado($pdo, (int) ($_POST['mov_id'] ?? 0));
+            $s = $pdo->prepare('SELECT * FROM inventario WHERE id = :id FOR UPDATE');
+            $s->execute(['id' => $mov['inventario_id']]);
+            $it = $s->fetch();
+            if ($mov['tipo_movimiento'] === 'Prestamo') {
+                $saldo = (int) $mov['cantidad'] - (int) $mov['cantidad_devuelta'] - (int) $mov['cantidad_cancelada'];
+                if ($saldo <= 0) {
+                    falla('No hay saldo pendiente que cancelar: el préstamo ya fue devuelto por completo.');
+                }
+                $pdo->prepare('UPDATE inventario SET stock_disponible = stock_disponible + :c1, total_prestado = total_prestado - :c2 WHERE id = :id')
+                    ->execute(['c1' => $saldo, 'c2' => $saldo, 'id' => $it['id']]);
+                $msg = (int) $mov['cantidad_devuelta'] > 0
+                    ? "Saldo pendiente del préstamo #{$mov['id']} cancelado: {$saldo} pieza(s) regresaron al almacén (se conserva el historial de devoluciones)."
+                    : "Préstamo #{$mov['id']} cancelado: {$saldo} pieza(s) regresaron al almacén.";
+            } else {
+                $saldo = (int) $mov['cantidad'];
+                $pdo->prepare('UPDATE inventario SET stock_disponible = stock_disponible + :c1, total_vendido = total_vendido - :c2 WHERE id = :id')
+                    ->execute(['c1' => $saldo, 'c2' => $saldo, 'id' => $it['id']]);
+                $msg = "Entrega #{$mov['id']} cancelada: {$saldo} × {$it['nombre']} regresaron al inventario.";
+            }
+            $pdo->prepare('UPDATE movimientos_almacen SET cantidad_cancelada = cantidad_cancelada + :c, estado = "Cancelado", cancelado_en = NOW() WHERE id = :id')
+                ->execute(['c' => $saldo, 'id' => $mov['id']]);
 
         } elseif ($accion === 'reabastecer') {
             $cant = cantidad_valida($_POST['cantidad'] ?? 0);
@@ -181,9 +273,9 @@ if ($esStaff) {
     $inventario = $pdo->query('SELECT * FROM inventario ORDER BY tipo, nombre')->fetchAll();
     $todos = $inventario;
     $prestamosActivos = $pdo->query(
-        'SELECT m.id, m.cantidad, m.cantidad_devuelta, m.creado_en, i.nombre AS item, m.beneficiario_nombre
+        'SELECT m.id, m.cantidad, m.cantidad_devuelta, m.cantidad_cancelada, m.creado_en, m.fecha_prevista_devolucion, i.nombre AS item, m.beneficiario_nombre
          FROM movimientos_almacen m JOIN inventario i ON i.id = m.inventario_id
-         WHERE m.tipo_movimiento = "Prestamo" AND m.cantidad > m.cantidad_devuelta
+         WHERE m.tipo_movimiento = "Prestamo" AND m.estado = "Activo" AND m.cantidad > m.cantidad_devuelta + m.cantidad_cancelada
          ORDER BY m.creado_en'
     )->fetchAll();
     $movimientos = $pdo->query(
@@ -191,7 +283,15 @@ if ($esStaff) {
          FROM movimientos_almacen m
          JOIN inventario i ON i.id = m.inventario_id
          JOIN usuario u ON u.id = m.usuario_registra_id
-         ORDER BY m.creado_en DESC, m.id DESC LIMIT 20'
+         ORDER BY m.creado_en DESC, m.id DESC LIMIT 30'
+    )->fetchAll();
+    $devoluciones = $pdo->query(
+        'SELECT d.id, d.creado_en, d.cantidad, d.movimiento_id, i.nombre AS item, m.beneficiario_nombre, u.nombre AS registrador
+         FROM devoluciones_herramienta d
+         JOIN movimientos_almacen m ON m.id = d.movimiento_id
+         JOIN inventario i ON i.id = m.inventario_id
+         JOIN usuario u ON u.id = d.usuario_registra_id
+         ORDER BY d.creado_en DESC, d.id DESC LIMIT 20'
     )->fetchAll();
     $totales = $pdo->query('SELECT COALESCE(SUM(stock_disponible),0) disp, COALESCE(SUM(total_prestado),0) prest, COALESCE(SUM(total_vendido),0) vend FROM inventario')->fetch();
 } else {
@@ -255,6 +355,8 @@ if ($esStaff) {
                 </select>
                 <label for="cant_tool">Cantidad</label>
                 <input type="number" id="cant_tool" name="cantidad" min="1" max="10000" value="1" required>
+                <label for="fecha_prev">Fecha prevista de devolución</label>
+                <input type="date" id="fecha_prev" name="fecha_prevista" min="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d', strtotime('+1 year')) ?>" value="<?= date('Y-m-d', strtotime('+7 days')) ?>" required>
                 <button type="submit" class="btn-primary">Registrar préstamo</button>
             </form>
             <?php endif; ?>
@@ -296,13 +398,15 @@ if ($esStaff) {
             <p class="nota-pie">No hay herramientas prestadas en este momento.</p>
         <?php else: ?>
         <div class="tabla-scroll"><table>
-            <thead><tr><th>Fecha</th><th>Herramienta</th><th>Trabajador</th><th>Prestadas</th><th>Pendientes</th><th>Devolver</th></tr></thead>
+            <thead><tr><th>N.º</th><th>Fecha</th><th>Herramienta</th><th>Trabajador</th><th>Devolución prevista</th><th>Prestadas</th><th>Pendientes</th><th>Devolver</th></tr></thead>
             <tbody>
-            <?php foreach ($prestamosActivos as $p): $pend = (int) $p['cantidad'] - (int) $p['cantidad_devuelta']; ?>
+            <?php foreach ($prestamosActivos as $p): $pend = (int) $p['cantidad'] - (int) $p['cantidad_devuelta'] - (int) $p['cantidad_cancelada']; ?>
                 <tr>
+                    <td>#<?= (int) $p['id'] ?></td>
                     <td><?= h($p['creado_en']) ?></td>
                     <td><?= h($p['item']) ?></td>
                     <td><?= h($p['beneficiario_nombre']) ?></td>
+                    <td><?= h($p['fecha_prevista_devolucion'] ?? '—') ?><?= !empty($p['fecha_prevista_devolucion']) && $p['fecha_prevista_devolucion'] < date('Y-m-d') ? ' <span class="estatus estatus--pendiente">Vencido</span>' : '' ?></td>
                     <td><?= (int) $p['cantidad'] ?></td>
                     <td><span class="estatus estatus--pendiente"><?= $pend ?></span></td>
                     <td>
@@ -339,28 +443,79 @@ if ($esStaff) {
             </tbody>
         </table></div>
 
-        <h4>Historial reciente de movimientos</h4>
+        <h4>Historial de movimientos (editar / cancelar)</h4>
         <div class="tabla-scroll"><table>
-            <thead><tr><th>Fecha</th><th>Movimiento</th><th>Artículo</th><th>Cant.</th><th>Beneficiario</th><th>Estado</th><th>Registró</th></tr></thead>
+            <thead><tr><th>N.º</th><th>Fecha</th><th>Movimiento</th><th>Artículo</th><th>Cant.</th><th>Beneficiario</th><th>Prevista</th><th>Estado</th><th>Registró</th><th>Acciones</th></tr></thead>
             <tbody>
-            <?php foreach ($movimientos as $m): ?>
+            <?php foreach ($movimientos as $m):
+                $esPrest = $m['tipo_movimiento'] === 'Prestamo';
+                $editable = $m['estado'] === 'Activo' && in_array($m['tipo_movimiento'], ['Prestamo', 'Entrega'], true);
+                $pend = (int) $m['cantidad'] - (int) $m['cantidad_devuelta'] - (int) $m['cantidad_cancelada'];
+                if ($esPrest && $pend <= 0) { $editable = false; }   // ya devuelto por completo
+            ?>
                 <tr>
+                    <td>#<?= (int) $m['id'] ?></td>
                     <td><?= h($m['creado_en']) ?></td>
                     <td><?= h($m['tipo_movimiento']) ?><?= $m['rol_beneficiario'] ? ' → ' . h($m['rol_beneficiario']) : '' ?></td>
                     <td><?= h($m['item_nombre']) ?></td>
                     <td><?= (int) $m['cantidad'] ?></td>
                     <td><?= h($m['beneficiario_nombre'] ?? '—') ?></td>
+                    <td><?= $esPrest ? h($m['fecha_prevista_devolucion'] ?? '—') : '—' ?></td>
                     <td>
-                        <?php if ($m['tipo_movimiento'] === 'Prestamo'): ?>
-                            <?php $pend = (int) $m['cantidad'] - (int) $m['cantidad_devuelta']; ?>
+                        <?php if ($m['estado'] === 'Cancelado'): ?>
+                            <span class="estatus estatus--pendiente">Cancelado<?= $esPrest ? ' (saldo ' . (int) $m['cantidad_cancelada'] . ')' : '' ?></span>
+                        <?php elseif ($esPrest): ?>
                             <span class="estatus <?= $pend === 0 ? 'estatus--atendida' : 'estatus--pendiente' ?>"><?= $pend === 0 ? 'Devuelto' : "Pendiente ({$pend})" ?></span>
+                        <?php elseif ($m['tipo_movimiento'] === 'Entrega'): ?>
+                            <span class="estatus estatus--atendida">Entregado</span>
                         <?php else: ?>—<?php endif; ?>
                     </td>
                     <td><?= h($m['registrador']) ?></td>
+                    <td>
+                        <?php if ($editable): ?>
+                        <form method="POST" action="almacen.php" class="form-inline">
+                            <?= csrf_campo() ?>
+                            <input type="hidden" name="accion" value="actualizar_movimiento">
+                            <input type="hidden" name="mov_id" value="<?= (int) $m['id'] ?>">
+                            <input type="number" name="cantidad" min="<?= $esPrest ? max(1, (int) $m['cantidad_devuelta']) : 1 ?>" max="10000" value="<?= (int) $m['cantidad'] ?>" required aria-label="Nueva cantidad">
+                            <?php if ($esPrest): ?>
+                            <input type="date" name="fecha_prevista" min="<?= h(substr($m['creado_en'], 0, 10)) ?>" value="<?= h($m['fecha_prevista_devolucion'] ?? '') ?>" required aria-label="Fecha prevista de devolución">
+                            <?php endif; ?>
+                            <button type="submit" class="btn-mini">Actualizar</button>
+                        </form>
+                        <form method="POST" action="almacen.php" class="form-inline" onsubmit="return confirm('¿Cancelar este movimiento? El saldo pendiente regresará al inventario.');">
+                            <?= csrf_campo() ?>
+                            <input type="hidden" name="accion" value="cancelar_movimiento">
+                            <input type="hidden" name="mov_id" value="<?= (int) $m['id'] ?>">
+                            <button type="submit" class="btn-mini btn-mini--peligro"><?= $esPrest ? 'Cancelar saldo' : 'Cancelar' ?></button>
+                        </form>
+                        <?php else: ?>—<?php endif; ?>
+                    </td>
                 </tr>
             <?php endforeach; ?>
             </tbody>
         </table></div>
+
+        <h4>Historial de devoluciones</h4>
+        <?php if (!$devoluciones): ?>
+            <p class="nota-pie">Todavía no hay devoluciones registradas.</p>
+        <?php else: ?>
+        <div class="tabla-scroll"><table>
+            <thead><tr><th>Fecha</th><th>Préstamo original</th><th>Herramienta</th><th>Trabajador</th><th>Cant. devuelta</th><th>Registró</th></tr></thead>
+            <tbody>
+            <?php foreach ($devoluciones as $d): ?>
+                <tr>
+                    <td><?= h($d['creado_en']) ?></td>
+                    <td>#<?= (int) $d['movimiento_id'] ?></td>
+                    <td><?= h($d['item']) ?></td>
+                    <td><?= h($d['beneficiario_nombre']) ?></td>
+                    <td><?= (int) $d['cantidad'] ?></td>
+                    <td><?= h($d['registrador']) ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table></div>
+        <?php endif; ?>
     </fieldset>
 
     <?php if ($esGerente): ?>

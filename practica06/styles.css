@@ -588,3 +588,7 @@ footer strong { color: var(--primary-blue); }
 
 /* Flecha de lista (datalist) siempre visible en Ciudad / municipio */
 input[list]::-webkit-calendar-picker-indicator { opacity: 1; cursor: pointer; }
+
+.btn-mini--peligro { background: #b91c1c; color: #fff; }
+.btn-mini--peligro:hover { background: #991b1b; }
+.form-inline { flex-wrap: wrap; }

@@ -128,7 +128,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="logo-container">
                 <img src="assets/logotipo.png" alt="Logotipo SGTM" class="brand-logo">
             </div>
-            <h1 class="system-title"><span class="highlight">MecaGest</span> - Sistema Gestor de<br>Talleres Mecánicos</h1>
+            <h1 class="system-title"><span class="highlight">SGTM</span> - Sistema Gestor de<br>Talleres Mecánicos</h1>
         </header>
 
         <section class="login-card" aria-labelledby="login-title">

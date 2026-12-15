@@ -10,6 +10,7 @@ USE db_mecagest;
 SET NAMES utf8mb4;
 
 SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS devoluciones_herramienta;
 DROP TABLE IF EXISTS movimientos_almacen;
 DROP TABLE IF EXISTS inventario;
 DROP TABLE IF EXISTS usuario;
@@ -91,7 +92,12 @@ CREATE TABLE movimientos_almacen (
     tipo_movimiento ENUM('Prestamo', 'Entrega', 'Reabastecimiento') NOT NULL,
     cantidad INT NOT NULL,
     cantidad_devuelta INT NOT NULL DEFAULT 0,
+    cantidad_cancelada INT NOT NULL DEFAULT 0,
     devuelto_en TIMESTAMP NULL DEFAULT NULL,
+    fecha_prevista_devolucion DATE NULL,
+    estado ENUM('Activo', 'Cancelado') NOT NULL DEFAULT 'Activo',
+    actualizado_en TIMESTAMP NULL DEFAULT NULL,
+    cancelado_en TIMESTAMP NULL DEFAULT NULL,
     usuario_registra_id INT UNSIGNED NOT NULL,
     beneficiario_id INT UNSIGNED NULL,
     beneficiario_nombre VARCHAR(120) NULL,
@@ -102,13 +108,29 @@ CREATE TABLE movimientos_almacen (
     CONSTRAINT fk_mov_inv  FOREIGN KEY (inventario_id)       REFERENCES inventario(id),
     CONSTRAINT fk_mov_usr  FOREIGN KEY (usuario_registra_id) REFERENCES usuario(id),
     CONSTRAINT fk_mov_ben  FOREIGN KEY (beneficiario_id)     REFERENCES usuario(id),
-    CONSTRAINT chk_mov_cant CHECK (cantidad > 0 AND cantidad_devuelta >= 0 AND cantidad_devuelta <= cantidad)
+    CONSTRAINT chk_mov_cant CHECK (cantidad > 0 AND cantidad_devuelta >= 0 AND cantidad_cancelada >= 0 AND cantidad_devuelta + cantidad_cancelada <= cantidad)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------
+-- DEVOLUCIONES (detalle del préstamo: una fila por cada devolución,
+-- vinculada al préstamo original; conserva el historial)
+-- ---------------------------------------------------------------
+CREATE TABLE devoluciones_herramienta (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    movimiento_id INT UNSIGNED NOT NULL,
+    cantidad INT NOT NULL,
+    usuario_registra_id INT UNSIGNED NOT NULL,
+    creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    CONSTRAINT fk_dev_mov FOREIGN KEY (movimiento_id)       REFERENCES movimientos_almacen(id),
+    CONSTRAINT fk_dev_usr FOREIGN KEY (usuario_registra_id) REFERENCES usuario(id),
+    CONSTRAINT chk_dev_cant CHECK (cantidad > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------
 -- Cuentas de demostración
---   brian (Gerente) -> birc070907 | juan.perez (Trabajador) -> 12345
---   patricia.reyes (Cliente) -> 67890
+--   brian (Gerente) | juan.perez (Trabajador) | patricia.reyes (Cliente)
+--   Las contraseñas demo las conoce el equipo (no se escriben aquí).
 -- ---------------------------------------------------------------
 INSERT INTO usuario (nombre, usuario, email, telefono, password, rol, status) VALUES
 ('Brian Ramirez', 'brian', 'brianisael@gmail.com', '7711234567', '$2y$12$IDuFrQ2a2XeXQDK/Dm5hZe1xbTMmkkdHetxmmtGO1lSYV2n98Oc4G', 'Gerente', 1),
